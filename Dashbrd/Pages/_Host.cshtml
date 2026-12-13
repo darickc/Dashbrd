@@ -38,11 +38,45 @@
 <script src="_content/ChartJs.Blazor.Fork/ChartJsBlazorInterop.js"></script>
 <script src="_content/Radzen.Blazor/Radzen.Blazor.js"></script>
 <!-- Load Blazor last so components can't call into the scripts above before they've loaded -->
-<script src="_framework/blazor.server.js"></script>
+<script src="_framework/blazor.server.js" autostart="false"></script>
 <script>
-    Blazor.defaultReconnectionHandler._reconnectCallback = function (d) {
-        document.location.reload();
-    }
+    // Kiosk reconnect: keep retrying while the server is unreachable, and reload once it
+    // answers but no longer has our circuit (e.g. after a restart or redeploy).
+    (() => {
+        const retryIntervalMilliseconds = 5000;
+        let reconnecting = null;
+
+        const startReconnecting = () => {
+            let canceled = false;
+            (async () => {
+                while (!canceled) {
+                    await new Promise(resolve => setTimeout(resolve, retryIntervalMilliseconds));
+                    if (canceled) {
+                        return;
+                    }
+                    try {
+                        if (!await Blazor.reconnect()) {
+                            location.reload();
+                        }
+                        return;
+                    } catch {
+                        // Server unreachable; try again.
+                    }
+                }
+            })();
+            return { cancel: () => canceled = true };
+        };
+
+        Blazor.start({
+            reconnectionHandler: {
+                onConnectionDown: () => reconnecting ??= startReconnecting(),
+                onConnectionUp: () => {
+                    reconnecting?.cancel();
+                    reconnecting = null;
+                }
+            }
+        });
+    })();
 </script>
 </body>
 </html>
