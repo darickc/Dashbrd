@@ -41,6 +41,9 @@ namespace Dashbrd.Shared.Modules.SolarEdge
         public int UpdateInterval { get; set; } = 30;
         public bool Test { get; set; }
 
+        // Test mode uses canned data, so it doesn't need credentials
+        private bool IsConfigured => Test || (!string.IsNullOrWhiteSpace(ApiKey) && !string.IsNullOrWhiteSpace(SiteId));
+
         public BarConfig BarConfig { get; set; } = new()
         {
             Options = new BarOptions
@@ -126,6 +129,11 @@ namespace Dashbrd.Shared.Modules.SolarEdge
         protected override async Task OnInitializedAsync()
         {
             Configuration.GetSection("Settings:SolarEdge").Bind(this);
+            if (!IsConfigured)
+            {
+                return;
+            }
+
             var span = TimeSpan.FromMinutes(UpdateInterval);
             _timer = new Timer(span.TotalMilliseconds);
             _timer.Elapsed += async (sender, args) =>
